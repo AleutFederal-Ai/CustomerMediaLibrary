@@ -39,6 +39,22 @@ async function getRecentUsers(): Promise<UserAdminListItem[]> {
   return resources.slice(0, 50);
 }
 
+/**
+ * Lowercased emails of every platform (super) admin. Used to flag tenant
+ * members who also hold global platform-admin rights — even for tenant
+ * admins who can't see the full platform user list.
+ */
+async function getPlatformAdminEmails(): Promise<string[]> {
+  const container = await users();
+  const { resources } = await container.items
+    .query<{ email: string }>({
+      query:
+        "SELECT c.email FROM c WHERE c.isPlatformAdmin = true",
+    })
+    .fetchAll();
+  return resources.map((u) => u.email.toLowerCase());
+}
+
 export default async function AdminMembersPage({
   searchParams,
 }: {
@@ -60,10 +76,11 @@ export default async function AdminMembersPage({
 
   if (!isAdmin) redirect("/");
 
-  const [memberList, activeTenant, userList] = await Promise.all([
+  const [memberList, activeTenant, userList, platformAdminEmails] = await Promise.all([
     getMembers(tenantId),
     getActiveTenantPublicItem(tenantId),
     isPlatformAdmin ? getRecentUsers() : Promise.resolve([]),
+    getPlatformAdminEmails(),
   ]);
 
   return (
@@ -105,7 +122,9 @@ export default async function AdminMembersPage({
           <MemberManager
             initialMembers={memberList}
             tenantId={tenantId}
+            tenantName={activeTenant?.name ?? "this tenant"}
             initialUsers={userList}
+            platformAdminEmails={platformAdminEmails}
             isPlatformAdmin={isPlatformAdmin}
             impersonatedBy={impersonatorEmail}
           />

@@ -7,18 +7,52 @@ import { apiFetch } from "@/lib/api-fetch";
 interface Props {
   initialMembers: MembershipRecord[];
   tenantId: string;
+  tenantName?: string;
   initialUsers?: UserAdminListItem[];
+  /** Lowercased emails of all platform (super) admins. */
+  platformAdminEmails?: string[];
   isPlatformAdmin?: boolean;
   impersonatedBy?: string;
+}
+
+const ROLE_LABELS: Record<MemberRole, string> = {
+  admin: "Tenant Admin",
+  contributor: "Media Contributor",
+  viewer: "Viewer",
+};
+
+const ROLE_BADGE_CLASS: Record<MemberRole, string> = {
+  admin: "ops-badge ops-badge-info",
+  contributor: "ops-badge ops-badge-success",
+  viewer: "ops-badge",
+};
+
+const ROLE_HELP: Record<MemberRole, string> = {
+  admin: "Manage this tenant: members, albums, uploads, and deletions.",
+  contributor: "Upload, edit, and delete media and albums in this tenant.",
+  viewer: "Browse and download media in this tenant.",
+};
+
+function RoleBadge({ role }: { role: MemberRole }) {
+  return (
+    <span className={ROLE_BADGE_CLASS[role]} title={ROLE_HELP[role]}>
+      {ROLE_LABELS[role]}
+    </span>
+  );
 }
 
 export default function MemberManager({
   initialMembers,
   tenantId,
+  tenantName = "this tenant",
   initialUsers = [],
+  platformAdminEmails = [],
   isPlatformAdmin = false,
   impersonatedBy,
 }: Props) {
+  const platformAdminSet = new Set(
+    platformAdminEmails.map((email) => email.toLowerCase())
+  );
   const [members, setMembers] = useState(initialMembers);
   const [users, setUsers] = useState(initialUsers);
   const [email, setEmail] = useState("");
@@ -271,6 +305,42 @@ export default function MemberManager({
       ) : null}
 
       <section className="space-y-6">
+        <div className="surface-card-soft rounded-[1.25rem] p-5">
+          <p className="hero-kicker">How access works</p>
+          <h3 className="mt-1 text-lg font-semibold tracking-[-0.03em] text-white">
+            Tenant role vs. platform admin
+          </h3>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2">
+            <div>
+              <p className="text-sm font-medium text-white/86">
+                Tenant role — access inside {tenantName}
+              </p>
+              <ul className="mt-2 space-y-1.5 text-sm text-[var(--text-muted)]">
+                <li className="flex items-center gap-2">
+                  <RoleBadge role="admin" /> {ROLE_HELP.admin}
+                </li>
+                <li className="flex items-center gap-2">
+                  <RoleBadge role="contributor" /> {ROLE_HELP.contributor}
+                </li>
+                <li className="flex items-center gap-2">
+                  <RoleBadge role="viewer" /> {ROLE_HELP.viewer}
+                </li>
+              </ul>
+            </div>
+            <div>
+              <p className="text-sm font-medium text-white/86">
+                Platform admin — global, every tenant
+              </p>
+              <p className="mt-2 flex items-start gap-2 text-sm text-[var(--text-muted)]">
+                <span className="ops-badge ops-badge-warning shrink-0">Platform Admin</span>
+                Super-admin across the whole platform. Implies admin rights in
+                every tenant, regardless of the tenant role shown here. Granted
+                separately, below.
+              </p>
+            </div>
+          </div>
+        </div>
+
         <form onSubmit={handleAdd} className="surface-card-soft rounded-[1.25rem] p-5">
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px_auto]">
             <div>
@@ -293,7 +363,7 @@ export default function MemberManager({
               >
                 <option value="viewer">Viewer</option>
                 <option value="contributor">Media Contributor</option>
-                <option value="admin">Admin</option>
+                <option value="admin">Tenant Admin</option>
               </select>
             </div>
             <div className="flex items-end">
@@ -373,8 +443,8 @@ export default function MemberManager({
           <table className="ops-table text-sm">
             <thead>
               <tr>
-                <th>Email</th>
-                <th>Role</th>
+                <th>Member</th>
+                <th>Tenant Role</th>
                 <th>Source</th>
                 <th>Added</th>
                 <th>Actions</th>
@@ -383,17 +453,33 @@ export default function MemberManager({
             <tbody>
               {activeMembers.map((member) => (
                 <tr key={member.id}>
-                  <td className="text-white">{member.userEmail}</td>
+                  <td className="text-white">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span>{member.userEmail}</span>
+                      {platformAdminSet.has(member.userEmail.toLowerCase()) ? (
+                        <span
+                          className="ops-badge ops-badge-warning"
+                          title="Global super-admin across every tenant."
+                        >
+                          Platform Admin
+                        </span>
+                      ) : null}
+                    </div>
+                  </td>
                   <td>
-                    <select
-                      value={member.role}
-                      onChange={(e) => handleRoleChange(member, e.target.value as MemberRole)}
-                      className="ops-select max-w-[190px]"
-                    >
-                      <option value="viewer">Viewer</option>
-                      <option value="contributor">Media Contributor</option>
-                      <option value="admin">Admin</option>
-                    </select>
+                    <div className="flex flex-col gap-2">
+                      <RoleBadge role={member.role} />
+                      <select
+                        value={member.role}
+                        onChange={(e) => handleRoleChange(member, e.target.value as MemberRole)}
+                        className="ops-select max-w-[190px]"
+                        aria-label={`Change tenant role for ${member.userEmail}`}
+                      >
+                        <option value="viewer">Viewer</option>
+                        <option value="contributor">Media Contributor</option>
+                        <option value="admin">Tenant Admin</option>
+                      </select>
+                    </div>
                   </td>
                   <td className="ops-muted capitalize">{member.source}</td>
                   <td className="ops-muted">{new Date(member.addedAt).toLocaleDateString()}</td>
@@ -449,10 +535,15 @@ export default function MemberManager({
       {isPlatformAdmin ? (
         <section className="space-y-4">
           <div>
-            <p className="hero-kicker">Platform User Controls</p>
+            <p className="hero-kicker">Platform Administrators</p>
             <h3 className="mt-1 text-lg font-semibold tracking-[-0.03em] text-white">
-              Cross-tenant user management
+              Global access across every tenant
             </h3>
+            <p className="mt-1 text-sm text-[var(--text-muted)]">
+              Promote or demote platform (super) admins, set passwords, and
+              block accounts. These controls apply platform-wide, not just to
+              {" "}{tenantName}.
+            </p>
           </div>
           <div className="overflow-x-auto">
             <table className="ops-table text-sm">
@@ -472,7 +563,7 @@ export default function MemberManager({
                       <div className="flex flex-wrap items-center gap-2">
                         <span>{user.email}</span>
                         {user.isPlatformAdmin ? (
-                          <span className="ops-badge ops-badge-warning">Admin</span>
+                          <span className="ops-badge ops-badge-warning">Platform Admin</span>
                         ) : null}
                       </div>
                     </td>

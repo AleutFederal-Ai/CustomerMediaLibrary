@@ -84,6 +84,7 @@ export default function AlbumWorkspacePage({
   const [bulkDownloading, setBulkDownloading] = useState(false);
   const [deletingSelection, setDeletingSelection] = useState(false);
   const [updatingCover, setUpdatingCover] = useState(false);
+  const [deletingAlbum, setDeletingAlbum] = useState(false);
   const [canContribute, setCanContribute] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [albumName, setAlbumName] = useState(initialAlbumName);
@@ -410,6 +411,33 @@ export default function AlbumWorkspacePage({
       setAlbumCoverMediaId(mediaId);
     } finally {
       setUpdatingCover(false);
+    }
+  }
+
+  async function handleDeleteAlbum() {
+    const confirmed = window.confirm(
+      `Delete the album "${albumName}"?\n\nThis also deletes every image and video inside it. This cannot be undone from the gallery.`
+    );
+    if (!confirmed) return;
+
+    setDeletingAlbum(true);
+    try {
+      const res = await apiFetch(`/api/admin/albums?id=${albumId}`, {
+        method: "DELETE",
+      });
+
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as { error?: string } | null;
+        alert(data?.error ?? "Unable to delete this album.");
+        return;
+      }
+
+      // Hard navigation back to the album list so no stale state lingers.
+      window.location.assign(albumWorkspacePath);
+    } catch {
+      alert("Network error while deleting the album.");
+    } finally {
+      setDeletingAlbum(false);
     }
   }
 
@@ -759,6 +787,14 @@ export default function AlbumWorkspacePage({
                       className="ops-button"
                     >
                       {showUploadPanel ? "Hide Add Media" : "Add Media"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDeleteAlbum}
+                      disabled={deletingAlbum}
+                      className="ops-button-danger disabled:opacity-50"
+                    >
+                      {deletingAlbum ? "Deleting..." : "Delete Album"}
                     </button>
                   </>
                 ) : null}

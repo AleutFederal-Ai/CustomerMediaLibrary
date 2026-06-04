@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getTenantBySlug } from "@/lib/auth/tenant";
-import { buildAdminTenantPath } from "@/lib/admin-scope";
+import { ensureActiveTenantForPage } from "@/lib/auth/page-tenant-switch";
 
 interface AdminTenantPageContext {
   headerStore: Awaited<ReturnType<typeof headers>>;
@@ -44,9 +44,13 @@ export async function getAdminTenantPageContext({
     }
 
     if (currentActiveTenantId !== targetTenant.id) {
-      redirect(
-        `/api/sessions/current?tenantId=${encodeURIComponent(targetTenant.id)}&next=${encodeURIComponent(buildAdminTenantPath(currentPath, targetTenant.slug))}`
-      );
+      // Switch the active tenant in-place rather than redirecting into the
+      // /api/sessions/current Route Handler — that redirect breaks soft
+      // navigations and renders a blank page until a hard refresh.
+      const switched = await ensureActiveTenantForPage(targetTenant.id);
+      if (!switched) {
+        redirect("/select-tenant");
+      }
     }
 
     return {

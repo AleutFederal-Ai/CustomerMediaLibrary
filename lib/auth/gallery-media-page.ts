@@ -6,6 +6,7 @@ import {
 } from "@/lib/admin-scope";
 import { getTenantById } from "@/lib/auth/tenant";
 import { getMediaById } from "@/lib/gallery/media";
+import { ensureActiveTenantForPage } from "@/lib/auth/page-tenant-switch";
 
 export async function getGalleryMediaPageContext({
   mediaId,
@@ -38,9 +39,12 @@ export async function getGalleryMediaPageContext({
   const canonicalPath = buildGalleryMediaPath(tenant.slug, mediaId);
 
   if (activeTenantId !== tenant.id) {
-    redirect(
-      `/api/sessions/current?tenantId=${encodeURIComponent(tenant.id)}&next=${encodeURIComponent(canonicalPath)}`
-    );
+    // Switch in-place instead of redirecting into the /api/sessions/current
+    // Route Handler — that redirect breaks soft navigations (blank page).
+    const switched = await ensureActiveTenantForPage(tenant.id);
+    if (!switched) {
+      redirect(buildGalleryWorkspacePath(normalizedRequestedTenantSlug));
+    }
   }
 
   if (
