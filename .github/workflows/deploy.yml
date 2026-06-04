@@ -70,7 +70,14 @@ jobs:
           azcliversion: latest
           inlineScript: |
             az cloud set --name AzureUSGovernment
-            az webapp config set \
-              --resource-group rg-mymedia-prod \
-              --name mymedia-app \
-              --startup-file "node server.js"
+            # `az webapp config set` uses the Azure CLI's bundled default API
+            # version for Microsoft.Web/sites. The `latest` CLI image now
+            # defaults to 2025-05-01, which Azure Government (usgovvirginia)
+            # does not yet support (max 2025-03-01), so the call fails with
+            # NoRegisteredProviderFound. Call ARM directly with an explicit,
+            # GCCH-supported API version instead — immune to CLI version bumps.
+            SUBSCRIPTION_ID=$(az account show --query id -o tsv)
+            az rest --method patch \
+              --url "https://management.usgovcloudapi.net/subscriptions/${SUBSCRIPTION_ID}/resourceGroups/rg-mymedia-prod/providers/Microsoft.Web/sites/mymedia-app/config/web?api-version=2024-11-01" \
+              --headers "Content-Type=application/json" \
+              --body '{"properties": {"appCommandLine": "node server.js"}}'
