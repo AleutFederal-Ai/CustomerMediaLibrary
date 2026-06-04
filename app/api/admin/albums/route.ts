@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from "uuid";
 import { albums, media } from "@/lib/azure/cosmos";
 import { deleteBlob } from "@/lib/azure/blob";
 import { writeAuditLog } from "@/lib/audit/logger";
-import { isTenantAdmin } from "@/lib/auth/permissions";
+import { isTenantAdmin, isMediaContributor } from "@/lib/auth/permissions";
 import { generateAlbumSlug, ensureUniqueAlbumSlug } from "@/lib/gallery/albums";
 import { AlbumRecord, MediaRecord, AuditAction } from "@/types";
 import { withRouteLogging, logWarn, logError } from "@/lib/logging/structured";
@@ -21,6 +21,25 @@ async function requireTenantAdmin(
     "";
   if (!tenantId) return null;
   const ok = await isTenantAdmin(email, tenantId);
+  return ok ? { email, tenantId } : null;
+}
+
+/**
+ * Returns { email, tenantId } if the caller can contribute media to the target
+ * tenant (tenant admin, media contributor, or platform admin), null otherwise.
+ * Used for album deletion, which contributors are permitted to perform.
+ */
+async function requireMediaContributor(
+  request: NextRequest
+): Promise<{ email: string; tenantId: string } | null> {
+  const email = request.headers.get("x-session-email");
+  if (!email) return null;
+  const tenantId =
+    request.nextUrl.searchParams.get("tenantId") ||
+    request.headers.get("x-active-tenant-id") ||
+    "";
+  if (!tenantId) return null;
+  const ok = await isMediaContributor(email, tenantId);
   return ok ? { email, tenantId } : null;
 }
 
@@ -215,12 +234,13 @@ async function handlePatch(request: NextRequest): Promise<NextResponse> {
   }
 }
 
-// DELETE /api/admin/albums?id=<id> — soft delete album and its media
+// DELETE /api/admin/albums?id=<id> — soft delete album and its media.
+// Permitted for tenant admins, media contributors, and platform admins.
 async function handleDelete(request: NextRequest): Promise<NextResponse> {
-  const caller = await requireTenantAdmin(request);
+  const caller = await requireMediaContributor(request);
   if (!caller) {
     const email = request.headers.get("x-session-email");
-    logWarn("admin.albums.DELETE.forbidden", { email, reason: "Not a tenant admin or missing tenant" });
+    logWarn("admin.albums.DELETE.forbidden", { email, reason: "Not a media contributor or missing tenant" });
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

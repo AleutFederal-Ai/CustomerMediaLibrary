@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { buildGalleryAlbumPath, buildGalleryWorkspacePath } from "@/lib/admin-scope";
 import { getTenantById, getTenantBySlug } from "@/lib/auth/tenant";
 import { getAlbumById, getAlbumByIdOrSlug } from "@/lib/gallery/albums";
+import { ensureActiveTenantForPage } from "@/lib/auth/page-tenant-switch";
 
 export async function getGalleryAlbumPageContext({
   albumId,
@@ -50,9 +51,12 @@ export async function getGalleryAlbumPageContext({
   const canonicalPath = buildGalleryAlbumPath(tenant.slug, canonicalAlbumIdentifier);
 
   if (activeTenantId !== tenant.id) {
-    redirect(
-      `/api/sessions/current?tenantId=${encodeURIComponent(tenant.id)}&next=${encodeURIComponent(canonicalPath)}`
-    );
+    // Switch in-place instead of redirecting into the /api/sessions/current
+    // Route Handler — that redirect breaks soft navigations (blank page).
+    const switched = await ensureActiveTenantForPage(tenant.id);
+    if (!switched) {
+      redirect(buildGalleryWorkspacePath(normalizedRequestedTenantSlug));
+    }
   }
 
   // Redirect to canonical URL if the tenant slug doesn't match
