@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  canonicalizeMediaUrl,
+  extractVimeoRef,
   extractYouTubeId,
   isAllowedUrl,
   sanitizeSubmittedUrl,
@@ -37,6 +39,25 @@ describe("isAllowedUrl", () => {
       isAllowedUrl("https://vimeo.com/channels/staffpicks/123456")
     ).toBe(true);
     expect(isAllowedUrl("https://player.vimeo.com/video/123456")).toBe(true);
+  });
+
+  it("accepts Vimeo share links with query params", () => {
+    expect(isAllowedUrl("https://vimeo.com/123456789?share=copy")).toBe(true);
+    expect(
+      isAllowedUrl("https://vimeo.com/123456789/abc123hash?share=copy")
+    ).toBe(true);
+  });
+
+  it("accepts Vimeo owner dashboard, showcase, and review URLs", () => {
+    expect(
+      isAllowedUrl("https://vimeo.com/manage/videos/123456789")
+    ).toBe(true);
+    expect(
+      isAllowedUrl("https://vimeo.com/showcase/11111111/video/123456789")
+    ).toBe(true);
+    expect(
+      isAllowedUrl("https://vimeo.com/user1234567/review/123456789/abc123def")
+    ).toBe(true);
   });
 
   it("accepts Dailymotion and Rumble URLs", () => {
@@ -103,5 +124,65 @@ describe("extractYouTubeId", () => {
 
   it("returns null for non-YouTube URLs", () => {
     expect(extractYouTubeId("https://vimeo.com/123")).toBeNull();
+  });
+});
+
+describe("extractVimeoRef", () => {
+  it("extracts ids from public, channel, showcase, manage, and player URLs", () => {
+    expect(extractVimeoRef("https://vimeo.com/123456789")).toEqual({
+      id: "123456789",
+      hash: undefined,
+    });
+    expect(
+      extractVimeoRef("https://vimeo.com/channels/staffpicks/123456")
+    ).toEqual({ id: "123456", hash: undefined });
+    expect(
+      extractVimeoRef("https://vimeo.com/showcase/11111111/video/123456789")
+    ).toEqual({ id: "123456789", hash: undefined });
+    expect(
+      extractVimeoRef("https://vimeo.com/manage/videos/123456789")
+    ).toEqual({ id: "123456789", hash: undefined });
+    expect(
+      extractVimeoRef("https://player.vimeo.com/video/123456")
+    ).toEqual({ id: "123456", hash: undefined });
+  });
+
+  it("extracts the privacy hash from path, query, and review URLs", () => {
+    expect(
+      extractVimeoRef("https://vimeo.com/123456789/abc123hash")
+    ).toEqual({ id: "123456789", hash: "abc123hash" });
+    expect(
+      extractVimeoRef("https://player.vimeo.com/video/123456?h=abc123")
+    ).toEqual({ id: "123456", hash: "abc123" });
+    expect(
+      extractVimeoRef("https://vimeo.com/user1234567/review/123456789/abc123")
+    ).toEqual({ id: "123456789", hash: "abc123" });
+  });
+
+  it("returns null for non-Vimeo URLs", () => {
+    expect(extractVimeoRef("https://www.youtube.com/watch?v=abc")).toBeNull();
+  });
+});
+
+describe("canonicalizeMediaUrl", () => {
+  it("rewrites Vimeo variants to the canonical watch URL", () => {
+    expect(
+      canonicalizeMediaUrl("https://vimeo.com/manage/videos/123456789")
+    ).toBe("https://vimeo.com/123456789");
+    expect(
+      canonicalizeMediaUrl("https://vimeo.com/123456789?share=copy")
+    ).toBe("https://vimeo.com/123456789");
+    expect(
+      canonicalizeMediaUrl("https://vimeo.com/123456789/abc123hash?share=copy")
+    ).toBe("https://vimeo.com/123456789/abc123hash");
+  });
+
+  it("leaves non-Vimeo URLs unchanged", () => {
+    expect(
+      canonicalizeMediaUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+    ).toBe("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+    expect(canonicalizeMediaUrl("https://rumble.com/v2abc-my-video")).toBe(
+      "https://rumble.com/v2abc-my-video"
+    );
   });
 });
