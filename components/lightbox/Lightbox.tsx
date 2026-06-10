@@ -33,9 +33,17 @@ function getEmbedUrl(url: string): string | null {
     if (match?.[1]) return `https://www.youtube-nocookie.com/embed/${match[1]}`;
   }
 
-  // Vimeo
-  const vimeoMatch = url.match(/vimeo\.com\/(\d+)/);
-  if (vimeoMatch?.[1]) return `https://player.vimeo.com/video/${vimeoMatch[1]}`;
+  // Vimeo — unlisted videos carry a privacy hash the player needs as ?h=
+  const vimeoMatch = url.match(
+    /vimeo\.com\/(?:channels\/[\w-]+\/|groups\/[\w-]+\/videos\/|showcase\/\d+\/video\/|manage\/videos\/)?(\d+)(?:\/([\w-]+))?/
+  );
+  if (vimeoMatch?.[1]) {
+    const hash = vimeoMatch[2] ? `?h=${vimeoMatch[2]}` : "";
+    return `https://player.vimeo.com/video/${vimeoMatch[1]}${hash}`;
+  }
+  const vimeoPlayerMatch = url.match(/player\.vimeo\.com\/video\/(\d+)/);
+  if (vimeoPlayerMatch?.[1])
+    return `https://player.vimeo.com/video/${vimeoPlayerMatch[1]}`;
 
   // Dailymotion
   const dmMatch = url.match(/dailymotion\.com\/video\/([\w-]+)/);

@@ -6,6 +6,7 @@ import { isMediaContributor, isSuperAdmin } from "@/lib/auth/permissions";
 import { withRouteLogging, logWarn, logInfo } from "@/lib/logging/structured";
 import { nextMediaOrder } from "@/lib/media-ordering";
 import {
+  canonicalizeMediaUrl,
   extractYouTubeId,
   isAllowedUrl,
   sanitizeSubmittedUrl,
@@ -107,6 +108,10 @@ async function handlePost(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: "Album not found" }, { status: 404 });
   }
 
+  // Normalize Vimeo dashboard/showcase/player variants to the canonical
+  // watch-page URL so the lightbox embed works for every accepted shape.
+  const storedUrl = canonicalizeMediaUrl(url);
+
   const now = new Date().toISOString();
   const id = uuidv4();
   const platformName = getPlatformName(url);
@@ -129,7 +134,7 @@ async function handlePost(request: NextRequest): Promise<NextResponse> {
     uploadedAt: now,
     uploadedBy: email,
     isDeleted: false,
-    externalUrl: url,
+    externalUrl: storedUrl,
     order,
   };
 
