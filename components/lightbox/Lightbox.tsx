@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import VideoPlayer from "@/components/video-player/VideoPlayer";
 import { apiFetch } from "@/lib/api-fetch";
 import { buildGalleryMediaPath } from "@/lib/admin-scope";
+import { extractVimeoRef, extractYouTubeId } from "@/lib/media-url-allowlist";
 import { MediaListItem } from "@/types";
 
 interface MediaDetail {
@@ -21,29 +22,17 @@ interface MediaDetail {
 }
 
 function getEmbedUrl(url: string): string | null {
-  // YouTube
-  const ytPatterns = [
-    /youtube\.com\/watch\?v=([\w-]+)/,
-    /youtu\.be\/([\w-]+)/,
-    /youtube\.com\/embed\/([\w-]+)/,
-    /youtube\.com\/shorts\/([\w-]+)/,
-  ];
-  for (const pattern of ytPatterns) {
-    const match = url.match(pattern);
-    if (match?.[1]) return `https://www.youtube-nocookie.com/embed/${match[1]}`;
-  }
+  const ytId = extractYouTubeId(url);
+  if (ytId) return `https://www.youtube-nocookie.com/embed/${ytId}`;
 
-  // Vimeo — unlisted videos carry a privacy hash the player needs as ?h=
-  const vimeoMatch = url.match(
-    /vimeo\.com\/(?:channels\/[\w-]+\/|groups\/[\w-]+\/videos\/|showcase\/\d+\/video\/|manage\/videos\/)?(\d+)(?:\/([\w-]+))?/
-  );
-  if (vimeoMatch?.[1]) {
-    const hash = vimeoMatch[2] ? `?h=${vimeoMatch[2]}` : "";
-    return `https://player.vimeo.com/video/${vimeoMatch[1]}${hash}`;
+  // Vimeo — unlisted videos carry a privacy hash the player needs as ?h=.
+  // Review links can't be embedded (their token is not a privacy hash);
+  // they fall through to the "Open in Vimeo" link instead.
+  const vimeo = extractVimeoRef(url);
+  if (vimeo && !vimeo.isReviewLink) {
+    const hash = vimeo.hash ? `?h=${vimeo.hash}` : "";
+    return `https://player.vimeo.com/video/${vimeo.id}${hash}`;
   }
-  const vimeoPlayerMatch = url.match(/player\.vimeo\.com\/video\/(\d+)/);
-  if (vimeoPlayerMatch?.[1])
-    return `https://player.vimeo.com/video/${vimeoPlayerMatch[1]}`;
 
   // Dailymotion
   const dmMatch = url.match(/dailymotion\.com\/video\/([\w-]+)/);

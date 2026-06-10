@@ -7,19 +7,12 @@ import { withRouteLogging, logWarn, logInfo } from "@/lib/logging/structured";
 import { nextMediaOrder } from "@/lib/media-ordering";
 import {
   canonicalizeMediaUrl,
-  extractYouTubeId,
   isAllowedUrl,
   sanitizeSubmittedUrl,
+  youTubeThumbnailUrl,
 } from "@/lib/media-url-allowlist";
 import { AlbumRecord, MediaRecord, AuditAction } from "@/types";
 
-function getThumbnailPlaceholder(url: string): string {
-  const ytId = extractYouTubeId(url);
-  if (ytId) return `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`;
-
-  // For other platforms, return empty — the UI will show a placeholder
-  return "";
-}
 
 function getPlatformName(url: string): string {
   if (/youtube\.com|youtu\.be/.test(url)) return "YouTube";
@@ -149,7 +142,8 @@ async function handlePost(request: NextRequest): Promise<NextResponse> {
     detail: { mediaId: id, albumId, url, platform: platformName },
   });
 
-  const thumbnailUrl = getThumbnailPlaceholder(url);
+  // Non-YouTube platforms return "" — the UI shows a placeholder
+  const thumbnailUrl = youTubeThumbnailUrl(url);
 
   logInfo("admin.media-urls.POST.created", { email, tenantId, mediaId: id, albumId, platform: platformName });
 
