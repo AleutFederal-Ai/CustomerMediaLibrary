@@ -5,6 +5,7 @@ import { writeAuditLog } from "@/lib/audit/logger";
 import { isMediaContributor, isTenantAdmin } from "@/lib/auth/permissions";
 import { buildDefaultMediaTitle, normalizeMediaTags } from "@/lib/media-metadata";
 import { ensureAlbumMediaOrdered } from "@/lib/media-ordering";
+import { youTubeThumbnailUrl } from "@/lib/media-url-allowlist";
 import { MediaRecord, AuditAction } from "@/types";
 import { withRouteLogging, logWarn, logError } from "@/lib/logging/structured";
 
@@ -54,12 +55,7 @@ async function handleGet(
 
     // External URL media — return the URL directly, no SAS needed
     if (record.fileType === "link") {
-      const ytMatch = record.externalUrl?.match(
-        /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)([\w-]+)/
-      );
-      const thumbnailUrl = ytMatch?.[1]
-        ? `https://img.youtube.com/vi/${ytMatch[1]}/hqdefault.jpg`
-        : "";
+      const thumbnailUrl = youTubeThumbnailUrl(record.externalUrl ?? "");
 
       return NextResponse.json({
         id: record.id,

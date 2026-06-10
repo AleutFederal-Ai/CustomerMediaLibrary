@@ -5,6 +5,7 @@ import {
   extractYouTubeId,
   isAllowedUrl,
   sanitizeSubmittedUrl,
+  youTubeThumbnailUrl,
 } from "@/lib/media-url-allowlist";
 
 describe("isAllowedUrl", () => {
@@ -147,16 +148,28 @@ describe("extractVimeoRef", () => {
     ).toEqual({ id: "123456", hash: undefined });
   });
 
-  it("extracts the privacy hash from path, query, and review URLs", () => {
+  it("extracts the privacy hash from path and query URLs", () => {
     expect(
       extractVimeoRef("https://vimeo.com/123456789/abc123hash")
     ).toEqual({ id: "123456789", hash: "abc123hash" });
     expect(
       extractVimeoRef("https://player.vimeo.com/video/123456?h=abc123")
     ).toEqual({ id: "123456", hash: "abc123" });
+  });
+
+  it("flags review URLs so their token is not treated as a privacy hash", () => {
     expect(
       extractVimeoRef("https://vimeo.com/user1234567/review/123456789/abc123")
-    ).toEqual({ id: "123456789", hash: "abc123" });
+    ).toEqual({ id: "123456789", hash: "abc123", isReviewLink: true });
+  });
+
+  it("ignores ?h= values with characters outside [\\w-]", () => {
+    expect(
+      extractVimeoRef("https://vimeo.com/123456789?h=%3Cscript%3E")
+    ).toEqual({ id: "123456789", hash: undefined });
+    expect(
+      extractVimeoRef("https://vimeo.com/123456789?h=..%2F..%2Fevil")
+    ).toEqual({ id: "123456789", hash: undefined });
   });
 
   it("returns null for non-Vimeo URLs", () => {
@@ -177,6 +190,12 @@ describe("canonicalizeMediaUrl", () => {
     ).toBe("https://vimeo.com/123456789/abc123hash");
   });
 
+  it("keeps review URLs as pasted — the review token is not a privacy hash", () => {
+    expect(
+      canonicalizeMediaUrl("https://vimeo.com/user1234567/review/123456789/abc123")
+    ).toBe("https://vimeo.com/user1234567/review/123456789/abc123");
+  });
+
   it("leaves non-Vimeo URLs unchanged", () => {
     expect(
       canonicalizeMediaUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
@@ -184,5 +203,21 @@ describe("canonicalizeMediaUrl", () => {
     expect(canonicalizeMediaUrl("https://rumble.com/v2abc-my-video")).toBe(
       "https://rumble.com/v2abc-my-video"
     );
+  });
+});
+
+describe("youTubeThumbnailUrl", () => {
+  it("builds the hqdefault thumbnail for recognized YouTube URLs", () => {
+    expect(
+      youTubeThumbnailUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+    ).toBe("https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg");
+    expect(youTubeThumbnailUrl("https://www.youtube.com/live/abc123")).toBe(
+      "https://img.youtube.com/vi/abc123/hqdefault.jpg"
+    );
+  });
+
+  it("returns empty string for non-YouTube URLs", () => {
+    expect(youTubeThumbnailUrl("https://vimeo.com/123456789")).toBe("");
+    expect(youTubeThumbnailUrl("")).toBe("");
   });
 });

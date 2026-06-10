@@ -71,6 +71,12 @@ export interface VimeoRef {
   id: string;
   /** Privacy hash for unlisted/private videos — required by the embed player. */
   hash?: string;
+  /**
+   * True when parsed from a review-page URL. The trailing token on those
+   * URLs is a review token, NOT the embed privacy hash — it must not be
+   * passed to the player as ?h= or substituted into a watch-page URL.
+   */
+  isReviewLink?: boolean;
 }
 
 /**
@@ -81,9 +87,15 @@ export interface VimeoRef {
  * Returns null for non-Vimeo URLs or URLs we don't recognize.
  */
 export function extractVimeoRef(url: string): VimeoRef | null {
+  // Review pages first — their trailing token would otherwise be
+  // misread as a privacy hash by the generic pattern.
+  const review = url.match(/vimeo\.com\/[\w-]+\/review\/(\d+)\/([\w-]+)/);
+  if (review?.[1]) {
+    return { id: review[1], hash: review[2], isReviewLink: true };
+  }
+
   const patterns = [
     /vimeo\.com\/(?:channels\/[\w-]+\/|groups\/[\w-]+\/videos\/|showcase\/\d+\/video\/|manage\/videos\/)?(\d+)(?:\/([\w-]+))?/,
-    /vimeo\.com\/[\w-]+\/review\/(\d+)\/([\w-]+)/,
     /player\.vimeo\.com\/video\/(\d+)/,
   ];
   for (const pattern of patterns) {
@@ -93,7 +105,8 @@ export function extractVimeoRef(url: string): VimeoRef | null {
       let hash: string | undefined = match[2];
       if (!hash) {
         try {
-          hash = new URL(url).searchParams.get("h") ?? undefined;
+          const queryHash = new URL(url).searchParams.get("h");
+          if (queryHash && /^[\w-]+$/.test(queryHash)) hash = queryHash;
         } catch {
           // ignore — extraction patterns may match fragments of non-URLs
         }
@@ -106,13 +119,25 @@ export function extractVimeoRef(url: string): VimeoRef | null {
 
 /**
  * Rewrite recognized Vimeo URLs to their canonical watch-page form so the
- * lightbox embed works regardless of which variant was pasted. Non-Vimeo
+ * lightbox embed works regardless of which variant was pasted. Review
+ * links are kept as pasted — the review token is not a privacy hash, so
+ * the review page itself is the only form guaranteed to work. Non-Vimeo
  * URLs are returned unchanged.
  */
 export function canonicalizeMediaUrl(url: string): string {
   const vimeo = extractVimeoRef(url);
-  if (!vimeo) return url;
+  if (!vimeo || vimeo.isReviewLink) return url;
   return vimeo.hash
     ? `https://vimeo.com/${vimeo.id}/${vimeo.hash}`
     : `https://vimeo.com/${vimeo.id}`;
+}
+
+/**
+ * YouTube thumbnail for an external video URL, or "" when the URL is not
+ * a recognizable YouTube link. Single source of truth for the thumbnail
+ * shape used by the media, search, and admin media-url routes.
+ */
+export function youTubeThumbnailUrl(url: string): string {
+  const id = extractYouTubeId(url);
+  return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : "";
 }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { media } from "@/lib/azure/cosmos";
 import { generateSasUrl } from "@/lib/azure/blob";
 import { buildDefaultMediaTitle } from "@/lib/media-metadata";
+import { youTubeThumbnailUrl } from "@/lib/media-url-allowlist";
 import { MediaRecord, MediaListItem } from "@/types";
 import { withRouteLogging, logWarn, logError } from "@/lib/logging/structured";
 
@@ -95,12 +96,7 @@ async function handleGet(request: NextRequest): Promise<NextResponse> {
         let thumbnailUrl: string;
         if (record.fileType === "link") {
           // External URL media — use YouTube thumbnail or empty string
-          const ytMatch = record.externalUrl?.match(
-            /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)([\w-]+)/
-          );
-          thumbnailUrl = ytMatch?.[1]
-            ? `https://img.youtube.com/vi/${ytMatch[1]}/hqdefault.jpg`
-            : "";
+          thumbnailUrl = youTubeThumbnailUrl(record.externalUrl ?? "");
         } else {
           const { sasUrl } = await generateSasUrl(
             "thumbnails",
